@@ -1,0 +1,13 @@
+storage "raft" {
+  path    = "/app/data/raft"
+  node_id = "cloudron"
+}
+
+listener "tcp" {
+  address     = "0.0.0.0:8200"
+  tls_disable = true
+}
+
+ui           = true
+api_addr     = "https://{{APP_DOMAIN}}"
+cluster_addr = "http://127.0.0.1:8201"

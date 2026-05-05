@@ -1,0 +1,20 @@
+{
+  "id": "dev.bluepants.openbao",
+  "title": "OpenBao",
+  "author": "Shaun Sundquist",
+  "description": "OpenBao is an open source, community-driven fork of HashiCorp Vault for managing secrets and protecting sensitive data.",
+  "tagline": "Open source secrets management — community fork of HashiCorp Vault",
+  "version": "2.5.3",
+  "healthCheckPath": "/v1/sys/health",
+  "httpPort": 8200,
+  "addons": {
+    "localstorage": {},
+    "ldap": {}
+  },
+  "manifestVersion": 2,
+  "minBoxVersion": "7.0.0",
+  "website": "https://openbao.org",
+  "contactEmail": "admin@korpit.net",
+  "tags": ["secrets", "vault", "security", "infrastructure", "devops"],
+  "icon": "logo.png"
+}
