@@ -9,12 +9,17 @@
   "httpPort": 8200,
   "addons": {
     "localstorage": {},
-    "ldap": {}
+    "oidc": {
+      "loginRedirectUri": "/ui/vault/auth/oidc/oidc/callback,/oidc/callback",
+      "logoutRedirectUri": "/ui/vault/",
+      "tokenSignatureAlgorithm": "RS256"
+    }
   },
   "manifestVersion": 2,
   "minBoxVersion": "7.0.0",
   "website": "https://openbao.org",
   "contactEmail": "admin@korpit.net",
   "tags": ["secrets", "vault", "security", "infrastructure", "devops"],
-  "icon": "logo.png"
+  "icon": "logo.png",
+  "postInstallMessage": "file://POSTINSTALL.md"
 }

@@ -4,13 +4,13 @@ set -eu
 export BAO_ADDR="http://127.0.0.1:8200"
 INIT_FILE="/app/data/init.json"
 CONFIG_FILE="/app/data/config/openbao.hcl"
-LDAP_CONFIGURED_FLAG="/app/data/.ldap_configured"
+OIDC_CONFIGURED_FLAG="/app/data/.oidc_configured"
 
 echo "==> Ensuring data directories exist..."
 mkdir -p /app/data/raft /app/data/config
 
 echo "==> Generating OpenBao config..."
-APP_DOMAIN="${APP_DOMAIN:-localhost}"
+APP_DOMAIN="${CLOUDRON_APP_DOMAIN:-localhost}"
 sed "s/{{APP_DOMAIN}}/${APP_DOMAIN}/g" /etc/openbao/openbao.hcl.tmpl > "${CONFIG_FILE}"
 
 echo "==> Starting OpenBao server..."
@@ -20,14 +20,10 @@ BAO_PID=$!
 # Wait for OpenBao to be ready
 echo "==> Waiting for OpenBao to start..."
 for i in $(seq 1 30); do
-    if curl -sf http://127.0.0.1:8200/v1/sys/health > /dev/null 2>&1; then
-        break
-    fi
-    # 501 = not initialized, still running — that's fine
-    STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8200/v1/sys/health)
-    if [ "$STATUS" = "501" ] || [ "$STATUS" = "503" ] || [ "$STATUS" = "429" ]; then
-        break
-    fi
+    STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8200/v1/sys/health 2>/dev/null || echo "000")
+    case "$STATUS" in
+        200|501|503|429) break ;;
+    esac
     sleep 1
 done
 
@@ -47,33 +43,43 @@ bao operator unseal "${UNSEAL_KEY}"
 
 export BAO_TOKEN="${ROOT_TOKEN}"
 
-# Configure LDAP auth if Cloudron LDAP addon is available and not yet configured
-if [ -n "${LDAP_URL:-}" ] && [ ! -f "${LDAP_CONFIGURED_FLAG}" ]; then
-    echo "==> Configuring LDAP auth..."
+# Configure OIDC auth if Cloudron OIDC addon is available and not yet configured
+if [ -n "${CLOUDRON_OIDC_ISSUER:-}" ] && [ ! -f "${OIDC_CONFIGURED_FLAG}" ]; then
+    echo "==> Configuring OIDC auth..."
 
-    bao auth enable ldap || true
+    bao auth enable oidc || true
 
-    bao write auth/ldap/config \
-        url="${LDAP_URL}" \
-        binddn="${LDAP_BIND_DN}" \
-        bindpass="${LDAP_BIND_PASSWORD}" \
-        userdn="${LDAP_USERS_BASE_DN}" \
-        userattr="uid" \
-        groupdn="${LDAP_GROUPS_BASE_DN}" \
-        groupattr="cn" \
-        insecure_tls=true
+    bao write auth/oidc/config \
+        oidc_discovery_url="${CLOUDRON_OIDC_ISSUER}" \
+        oidc_client_id="${CLOUDRON_OIDC_CLIENT_ID}" \
+        oidc_client_secret="${CLOUDRON_OIDC_CLIENT_SECRET}" \
+        default_role="cloudron"
 
-    # Map Cloudron 'admin' group to OpenBao admin policy
     bao policy write admin - <<'EOF'
 path "*" {
   capabilities = ["create", "read", "update", "delete", "list", "sudo"]
 }
 EOF
 
-    bao write auth/ldap/groups/admin policies=admin
+    ROLE_TMP=$(mktemp /tmp/oidc-role.XXXXXX.json)
+    cat > "${ROLE_TMP}" <<EOF
+{
+  "role_type": "oidc",
+  "bound_audiences": ["${CLOUDRON_OIDC_CLIENT_ID}"],
+  "allowed_redirect_uris": [
+    "https://${APP_DOMAIN}/ui/vault/auth/oidc/oidc/callback",
+    "http://localhost:8250/oidc/callback"
+  ],
+  "user_claim": "sub",
+  "policies": ["admin"],
+  "ttl": "12h"
+}
+EOF
+    bao write auth/oidc/role/cloudron @"${ROLE_TMP}"
+    rm -f "${ROLE_TMP}"
 
-    touch "${LDAP_CONFIGURED_FLAG}"
-    echo "==> LDAP auth configured."
+    touch "${OIDC_CONFIGURED_FLAG}"
+    echo "==> OIDC auth configured."
 fi
 
 echo "==> OpenBao is ready."
